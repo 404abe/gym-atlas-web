@@ -1,6 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { fetchGyms, fetchAllEquipment } from '@/lib/api';
 import { SITE_URL } from '@/lib/config';
+import { getSeoIndex } from '@/lib/seo-data';
+import { seoPath } from '@/lib/seo-pages';
 
 // Re-check every hour so newly approved gyms/equipment show up without a redeploy.
 export const revalidate = 3600;
@@ -37,7 +39,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 			priority: 0.8
 		}));
 
-		return [...STATIC_ROUTES, ...gymEntries, ...equipmentEntries];
+		const seo = await getSeoIndex();
+		const seoEntries: MetadataRoute.Sitemap = [
+			...[...seo.cities.keys()].map((city) => ({
+				url: `${SITE_URL}${seoPath(city)}`,
+				changeFrequency: 'weekly' as const,
+				priority: 0.7
+			})),
+			...[...seo.pages.values()].map((page) => ({
+				url: `${SITE_URL}${seoPath(page.citySlug, page.exerciseSlug)}`,
+				changeFrequency: 'weekly' as const,
+				priority: 0.7
+			}))
+		];
+
+		return [...STATIC_ROUTES, ...gymEntries, ...equipmentEntries, ...seoEntries];
 	} catch (err) {
 		console.error('SITEMAP GENERATION ERROR:', err);
 		return STATIC_ROUTES;
