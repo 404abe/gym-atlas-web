@@ -1,7 +1,7 @@
 import { API_URL } from './config';
 import type { Gym, GymChain, GymEquipment, GymFreeWeightsInput, GymWithQuantity } from '@/types/gym';
 import type { Equipment, EquipmentVariant } from '@/types/equipment';
-import type { PendingGym, PendingEquipment, PendingSuggestion, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
+import type { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
 import type { LeaderboardEntry } from '@/types/leaderboard';
 import { BestInClassCategory, BestInClassEntry } from '@/types/bestInClass';
 
@@ -42,6 +42,10 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 export const fetchGyms = (): Promise<Gym[]> => apiFetch('/gyms');
 
 export type GymTickerEntry = { type: 'gym' | 'equipment'; name: string; lat: number; lng: number };
+
+import type { ExerciseCoverage } from './seo-pages';
+
+export const fetchExerciseCoverage = (): Promise<ExerciseCoverage[]> => apiFetch('/gyms/coverage');
 
 export const fetchGymTicker = (): Promise<GymTickerEntry[]> => apiFetch('/gyms/ticker');
 
@@ -126,6 +130,17 @@ export const addGymEquipment = (
 export const removeGymEquipment = (gymId: number, equipmentId: number): Promise<void> =>
 	apiFetch(`/gyms/${gymId}/equipment/${equipmentId}`, {
 		method: 'DELETE',
+		headers: authHeaders()
+	});
+
+// Reports a chain-standard item as not at this gym. Super admins remove it
+// straight away ('approved'); everyone else's report waits for admin review.
+export const reportGymEquipmentNotHere = (
+	gymId: number,
+	equipmentId: number
+): Promise<{ status: 'approved' | 'pending' }> =>
+	apiFetch(`/gyms/${gymId}/equipment/${equipmentId}/not-here`, {
+		method: 'POST',
 		headers: authHeaders()
 	});
 
@@ -320,6 +335,7 @@ export const fetchAdminPending = (): Promise<{
 	gyms: PendingGym[];
 	equipment: PendingEquipment[];
 	suggestions: PendingSuggestion[];
+	removals: PendingRemoval[];
 	photos: PendingPhoto[];
 	variants: PendingVariant[];
 	weightStacks: PendingWeightStack[];
@@ -343,6 +359,7 @@ export const adminAction = (
 		| 'gym'
 		| 'equipment'
 		| 'suggestion'
+		| 'removal'
 		| 'variant'
 		| 'weight-stack'
 		| 'gym-instagram'

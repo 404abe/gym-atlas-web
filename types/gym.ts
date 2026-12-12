@@ -38,6 +38,11 @@ export interface Gym {
 		weekdayDescriptions?: string[];
 	};
 	hours_updated_at?: string;
+	/** null or missing means unknown, never "no" or free. */
+	day_pass_available?: boolean | null;
+	day_pass_price_pence?: number | null;
+	is_24_7?: boolean | null;
+	practical_info_verified_at?: string | null;
 	equipment_images?: string[];
 	free_weights?: GymFreeWeights | null;
 }
@@ -67,6 +72,7 @@ export interface GymEquipment {
 	quantity: number;
 	image_url?: string | null;
 	status?: 'approved' | 'pending';
+	source?: 'community' | 'chain_template';
 }
 
 export interface GymWithQuantity {

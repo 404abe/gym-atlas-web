@@ -28,6 +28,11 @@ export interface ActiveFilter {
 	subtitle?: string | null;
 }
 
+/** A filter plus how to find its gyms: by machine names, or by brand id. */
+export type FilterSpec =
+	| { filter: ActiveFilter; machineNames: string[] }
+	| { filter: ActiveFilter; brandId: number };
+
 /** Stable unique id for a filter, used to key its resolved gym set. */
 export const filterId = (filter: ActiveFilter): string => `${filter.kind}:${filter.key}`;
 
@@ -39,6 +44,46 @@ export function machineFullName(machine: Equipment): string {
 /** Short label for a machine chip (brand + name, series is usually noise). */
 export function machineLabel(machine: Equipment): string {
 	return [machine.brand, machine.name].filter(Boolean).join(' ');
+}
+
+// The filters the search palette and shared map links create. One place, so a
+// filter restored from a link is identical to one picked by hand.
+
+export function exerciseFilterSpec(
+	exercise: ExerciseRef,
+	allEquipment: Equipment[],
+	allExercises: ExerciseRef[]
+): FilterSpec {
+	return {
+		filter: { kind: 'exercises', key: exercise.id, name: exercise.name, subtitle: 'Exercise' },
+		machineNames: machinesForExercise(exercise, allEquipment, allExercises).map(machineFullName)
+	};
+}
+
+export function machineFilterSpec(machine: Equipment): FilterSpec {
+	return {
+		filter: {
+			kind: 'machines',
+			key: machine.slug,
+			name: machineLabel(machine),
+			imageUrl: machine.image_url,
+			subtitle: machine.series
+		},
+		machineNames: [machineFullName(machine)]
+	};
+}
+
+export function brandFilterSpec(brand: Brand): FilterSpec {
+	return {
+		filter: {
+			kind: 'brands',
+			key: String(brand.id),
+			name: brand.name,
+			imageUrl: brand.logo_url,
+			subtitle: 'Brand'
+		},
+		brandId: brand.id
+	};
 }
 
 /**
