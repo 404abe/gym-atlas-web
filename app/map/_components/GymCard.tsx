@@ -5,6 +5,8 @@ import { useAuth } from '@/app/contexts/AuthContext';
 import { favouriteGym, unfavouriteGym } from '@/lib/api';
 import { Heart, Dumbbell, Navigation, ArrowRight, Clock, Building } from 'lucide-react';
 import { getOpenStatus } from '@/lib/openingHours';
+import { dayPassLabel } from '@/lib/practical-info';
+import CompareToggle from '@/components/compare/CompareToggle';
 import { distanceToGymKm, formatMiles } from '@/lib/geo';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -121,6 +123,20 @@ export default function GymCard({
 						<span>{openStatus.label}</span>
 					</span>
 				)}
+
+				{gym.day_pass_price_pence != null && gym.day_pass_available !== false && (
+					<span className="border-border text-sub shrink-0 rounded-full border px-2 py-0.5 text-xs">
+						{dayPassLabel(gym)}
+					</span>
+				)}
+
+				{gym.is_24_7 === true && (
+					<span className="border-border text-sub shrink-0 rounded-full border px-2 py-0.5 text-xs">
+						24/7
+					</span>
+				)}
+
+				<CompareToggle gym={gym} />
 
 				<button
 					onClick={handleHeartClick}

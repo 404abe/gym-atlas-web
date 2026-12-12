@@ -11,6 +11,7 @@ import CommandPalette, { type PaletteAnchor } from './_components/CommandPalette
 import SearchTrigger from './_components/SearchTrigger';
 import ChainFilterControl from './_components/ChainFilterControl';
 import NearestSortToggle from './_components/NearestSortToggle';
+import CompareTray from '@/components/compare/CompareTray';
 import ShareMapButton from './_components/ShareMapButton';
 import { fetchChains, fetchGyms, type ChainWithCount } from '@/lib/api';
 import { applyChainFilter } from '@/lib/chain-filter';
@@ -293,6 +294,7 @@ export default function Page() {
 
 	return (
 		<>
+			<CompareTray className="bottom-16" />
 			<div className="bg-bg flex h-full flex-col overflow-hidden md:fixed md:inset-0 md:z-10">
 				{/* ── MOBILE LAYOUT ── */}
 				<div className="flex h-full flex-col md:hidden">

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import MarketingHeader from '@/components/layout/MarketingHeader';
 import GymList from '@/components/seo/GymList';
 import { SITE_URL } from '@/lib/config';
 import { mapHref } from '@/lib/map-url';
@@ -59,7 +58,6 @@ export default async function ExerciseInCityPage({ params }: { params: Promise<P
 
 	return (
 		<div className="flex min-h-full flex-col">
-			<MarketingHeader />
 			<main className="mx-auto w-full max-w-2xl px-6 py-14 md:py-16">
 				<nav className="text-sub text-xs">
 					<Link href={seoPath(city)} className="hover:text-main underline underline-offset-2">
