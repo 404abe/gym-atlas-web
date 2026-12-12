@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
+import CompareToggle from '@/components/compare/CompareToggle';
+import CompareTray from '@/components/compare/CompareTray';
+import { dayPassLabel, verifiedAgo } from '@/lib/practical-info';
 import { MapPin, Star, Dumbbell, Minus, LayoutGrid, List, Plus, Navigation, Check, X, Loader2, Clock } from 'lucide-react';
 import {
 	fetchGymById,
@@ -399,6 +402,18 @@ export default function GymProfileClient() {
 						<span>{openStatus.label}</span>
 					</div>
 				)}
+				<div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-white/85">
+					<span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur-sm">
+						Day pass: {dayPassLabel(gym)}
+					</span>
+					{gym.is_24_7 === true && (
+						<span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur-sm">24/7</span>
+					)}
+					{verifiedAgo(gym.practical_info_verified_at) && (
+						<span className="text-white/60">{verifiedAgo(gym.practical_info_verified_at)}</span>
+					)}
+					<CompareToggle gym={gym} className="border-white/25 bg-white/10 px-3 py-1 text-white/85 backdrop-blur-sm" />
+				</div>
 			</div>
 		</div>
 	);
@@ -583,6 +598,7 @@ export default function GymProfileClient() {
 
 	return (
 		<>
+			<CompareTray />
 			<div id="pageGymProfile" className="content-grid py-8">
 				<div className="full-width-padding mx-auto w-full max-w-4xl">
 					<div className="flex flex-col gap-3">
