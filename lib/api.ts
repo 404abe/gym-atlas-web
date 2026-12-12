@@ -43,6 +43,10 @@ export const fetchGyms = (): Promise<Gym[]> => apiFetch('/gyms');
 
 export type GymTickerEntry = { type: 'gym' | 'equipment'; name: string; lat: number; lng: number };
 
+import type { ExerciseCoverage } from './seo-pages';
+
+export const fetchExerciseCoverage = (): Promise<ExerciseCoverage[]> => apiFetch('/gyms/coverage');
+
 export const fetchGymTicker = (): Promise<GymTickerEntry[]> => apiFetch('/gyms/ticker');
 
 export const fetchGymById = (id: number): Promise<Gym> => apiFetch(`/gyms/${id}`);
