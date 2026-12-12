@@ -3,9 +3,10 @@
 import { Gym } from '@/types/gym';
 import GymCard from './GymCard';
 import { PanelLeftClose, Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
-import { useUserLocation } from '@/hooks/useUserLocation';
+import { useEffect, useRef } from 'react';
+import type { LatLng } from '@/lib/geo';
 import { cn } from '@/lib/utils';
+import NearestSortToggle from './NearestSortToggle';
 
 const pillCls =
 	'flex items-center bg-[var(--pill-bg)]  rounded-lg backdrop-blur pointer-events-auto';
@@ -17,7 +18,10 @@ export default function GymSidebar({
 	listOnly = false,
 	gymSearch = '',
 	onGymSearchChange,
-	onCollapse
+	onCollapse,
+	userLocation = null,
+	sortNearest = false,
+	onSortNearestChange
 }: {
 	gyms: Gym[];
 	selectedGym: Gym | null;
@@ -26,37 +30,17 @@ export default function GymSidebar({
 	gymSearch?: string;
 	onGymSearchChange?: (val: string) => void;
 	onCollapse?: () => void;
+	/** From Near me: shows each card's distance. */
+	userLocation?: LatLng | null;
+	sortNearest?: boolean;
+	/** Only passed once Near me has a location; without it the sort option is hidden. */
+	onSortNearestChange?: (value: boolean) => void;
 }) {
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const userLocation = useUserLocation();
 
-	// The map filter highlights pins; it doesn't narrow the list. The sidebar
-	// always reflects the gyms passed in (already text-filtered by the parent).
-	const baseGyms = gyms;
-	const displayGyms = useMemo(
-		() =>
-			userLocation
-				? [...baseGyms].sort((a, b) => {
-						if (!a.lat || !a.lng) return 1;
-						if (!b.lat || !b.lng) return -1;
-						const dist = (lat1: number, lng1: number, lat2: number, lng2: number) => {
-							const dLat = ((lat2 - lat1) * Math.PI) / 180;
-							const dLng = ((lng2 - lng1) * Math.PI) / 180;
-							const x =
-								Math.sin(dLat / 2) ** 2 +
-								Math.cos((lat1 * Math.PI) / 180) *
-									Math.cos((lat2 * Math.PI) / 180) *
-									Math.sin(dLng / 2) ** 2;
-							return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
-						};
-						return (
-							dist(userLocation.lat, userLocation.lng, a.lat, a.lng) -
-							dist(userLocation.lat, userLocation.lng, b.lat, b.lng)
-						);
-					})
-				: baseGyms,
-		[baseGyms, userLocation]
-	);
+	// The sidebar shows the gyms passed in, in that order: the parent has already
+	// applied the filters, the text search and the Near me sort.
+	const displayGyms = gyms;
 
 	useEffect(() => {
 		if (!selectedGym) return;
@@ -99,6 +83,13 @@ export default function GymSidebar({
 							</button>
 						)}
 					</div>
+					{onSortNearestChange && (
+						<NearestSortToggle
+							className="mb-2"
+							value={sortNearest}
+							onChange={onSortNearestChange}
+						/>
+					)}
 				</div>
 			)}
 

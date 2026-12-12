@@ -33,6 +33,9 @@ function getSnapshot(): string | null {
 
 const getServerSnapshot = () => null;
 
+/** The filter as it is right now, for code outside render (effects, handlers). */
+export const readChainFilter = (): ChainFilterState => parseChainFilter(getSnapshot());
+
 function write(next: ChainFilterState) {
 	const raw = JSON.stringify(next);
 	override = raw;
@@ -41,6 +44,16 @@ function write(next: ChainFilterState) {
 	} catch {
 		// Not persisted, still applied for this visit.
 	}
+	listeners.forEach((listener) => listener());
+}
+
+/**
+ * Applies a filter for this visit without saving it: a shared map link opened
+ * shouldn't overwrite the visitor's own saved choice. The next change they make
+ * goes through write() and is saved as usual.
+ */
+function hydrate(next: ChainFilterState) {
+	override = JSON.stringify(next);
 	listeners.forEach((listener) => listener());
 }
 
@@ -58,5 +71,5 @@ export function useChainFilter() {
 
 	const reset = useCallback(() => write(DEFAULT_CHAIN_FILTER), []);
 
-	return { state, setIndependentOnly, toggleChain, reset };
+	return { state, setIndependentOnly, toggleChain, reset, hydrate };
 }

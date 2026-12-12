@@ -2,7 +2,12 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { API_URL } from '@/lib/config';
-import { filterId, type ActiveFilter, type FilterKind } from '@/lib/gym-filter';
+import {
+	filterId,
+	type ActiveFilter,
+	type FilterKind,
+	type FilterSpec
+} from '@/lib/gym-filter';
 
 interface GymFilterContextValue {
 	/** Which tab is showing: exercises (broad) or machines (specific). */
@@ -31,6 +36,8 @@ interface GymFilterContextValue {
 	removeFilter: (filter: ActiveFilter) => void;
 	/** Remove every filter. */
 	clearFilters: () => void;
+	/** Swap the whole selection for `specs` in one go (a shared map link being opened). */
+	replaceFilters: (specs: FilterSpec[]) => void;
 }
 
 const GymFilterContext = createContext<GymFilterContextValue>({
@@ -42,7 +49,8 @@ const GymFilterContext = createContext<GymFilterContextValue>({
 	toggleFilter: () => {},
 	toggleBrandFilter: () => {},
 	removeFilter: () => {},
-	clearFilters: () => {}
+	clearFilters: () => {},
+	replaceFilters: () => {}
 });
 
 /** Gyms whose machine names contain `name` (single-term POST /gyms/search). */
@@ -59,6 +67,14 @@ async function gymIdsForMachine(name: string): Promise<number[]> {
 	} catch {
 		return [];
 	}
+}
+
+/** Gyms with any of the named machines (one /gyms/search per name, unioned). */
+async function gymIdsForMachines(names: string[]): Promise<number[]> {
+	const lists = await Promise.all(names.map(gymIdsForMachine));
+	const ids = new Set<number>();
+	for (const list of lists) for (const gymId of list) ids.add(gymId);
+	return [...ids];
 }
 
 /** Gyms with any equipment from the given brand (POST /gyms/search). */
@@ -117,42 +133,57 @@ export function GymFilterProvider({ children }: { children: React.ReactNode }) {
 		[clearFilters]
 	);
 
+	// Adds a filter and resolves its gyms in the background.
+	const addFilter = useCallback((filter: ActiveFilter, resolve: () => Promise<number[]>) => {
+		const id = filterId(filter);
+		const token = (tokens.current[id] = (tokens.current[id] ?? 0) + 1);
+		setActiveFilters((prev) => [...prev, filter]);
+		setPending((prev) => [...prev, id]);
+
+		void resolve().then((ids) => {
+			if (token !== tokens.current[id]) return; // stale or removed
+			setGymSets((prev) => ({ ...prev, [id]: new Set(ids) }));
+			setPending((prev) => prev.filter((p) => p !== id));
+		});
+	}, []);
+
 	// Shared by toggleFilter and toggleBrandFilter — only how gym ids are resolved differs.
 	const runToggle = useCallback(
 		(filter: ActiveFilter, resolve: () => Promise<number[]>) => {
-			const id = filterId(filter);
-			if (activeFilters.some((f) => filterId(f) === id)) {
+			if (activeFilters.some((f) => filterId(f) === filterId(filter))) {
 				removeFilter(filter);
 				return;
 			}
-
-			const token = (tokens.current[id] = (tokens.current[id] ?? 0) + 1);
-			setActiveFilters((prev) => [...prev, filter]);
-			setPending((prev) => [...prev, id]);
-
-			void resolve().then((ids) => {
-				if (token !== tokens.current[id]) return; // stale or removed
-				setGymSets((prev) => ({ ...prev, [id]: new Set(ids) }));
-				setPending((prev) => prev.filter((p) => p !== id));
-			});
+			addFilter(filter, resolve);
 		},
-		[activeFilters, removeFilter]
+		[activeFilters, removeFilter, addFilter]
 	);
 
 	const toggleFilter = useCallback(
 		(filter: ActiveFilter, machineNames: string[]) =>
-			runToggle(filter, async () => {
-				const lists = await Promise.all(machineNames.map(gymIdsForMachine));
-				const ids = new Set<number>();
-				for (const list of lists) for (const gymId of list) ids.add(gymId);
-				return [...ids];
-			}),
+			runToggle(filter, () => gymIdsForMachines(machineNames)),
 		[runToggle]
 	);
 
 	const toggleBrandFilter = useCallback(
 		(filter: ActiveFilter, brandId: number) => runToggle(filter, () => gymIdsForBrand(brandId)),
 		[runToggle]
+	);
+
+	const replaceFilters = useCallback(
+		(specs: FilterSpec[]) => {
+			clearFilters();
+			const seen = new Set<string>();
+			for (const spec of specs) {
+				const id = filterId(spec.filter);
+				if (seen.has(id)) continue;
+				seen.add(id);
+				addFilter(spec.filter, () =>
+					'brandId' in spec ? gymIdsForBrand(spec.brandId) : gymIdsForMachines(spec.machineNames)
+				);
+			}
+		},
+		[clearFilters, addFilter]
 	);
 
 	// Highlight gyms matching EVERY resolved filter (intersection). Filters still
@@ -188,7 +219,8 @@ export function GymFilterProvider({ children }: { children: React.ReactNode }) {
 			toggleFilter,
 			toggleBrandFilter,
 			removeFilter,
-			clearFilters
+			clearFilters,
+			replaceFilters
 		}),
 		[
 			tab,
@@ -199,7 +231,8 @@ export function GymFilterProvider({ children }: { children: React.ReactNode }) {
 			toggleFilter,
 			toggleBrandFilter,
 			removeFilter,
-			clearFilters
+			clearFilters,
+			replaceFilters
 		]
 	);
 
