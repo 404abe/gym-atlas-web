@@ -67,6 +67,7 @@ export interface GymEquipment {
 	quantity: number;
 	image_url?: string | null;
 	status?: 'approved' | 'pending';
+	source?: 'community' | 'chain_template';
 }
 
 export interface GymWithQuantity {
