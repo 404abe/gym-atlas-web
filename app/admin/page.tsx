@@ -4,25 +4,26 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { Check, X, Building2, Dumbbell, Clock, Users, ShieldCheck, ImageIcon, Layers, Weight, Activity, Tag, Upload } from 'lucide-react';
+import { Check, X, Building2, Dumbbell, Clock, Users, ShieldCheck, ImageIcon, Layers, Weight, Activity, Tag, Upload, MapPinOff } from 'lucide-react';
 import { FaInstagram } from 'react-icons/fa';
 import { fetchAdminPending, fetchAdminUsers, adminAction, adminPhotoAction, makeAdmin, fetchBrands, adminUpdateBrandLogo, type Brand } from '@/lib/api';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { PendingGym, PendingEquipment, PendingSuggestion, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
+import { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
 
 type ActionState = Record<string, 'approving' | 'rejecting' | 'done'>;
 
-const TABS = ['equipment', 'gyms', 'suggestions', 'photos', 'variants', 'weights', 'free-weights', 'instagram', 'exercises', 'brands', 'users'] as const;
+const TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'photos', 'variants', 'weights', 'free-weights', 'instagram', 'exercises', 'brands', 'users'] as const;
 type Tab = (typeof TABS)[number];
 
 // Exercise mapping changes are confirmed by super admins only, so the tab is
 // hidden from plain admins alongside user management.
-const ADMIN_TABS = ['equipment', 'gyms', 'suggestions', 'photos', 'variants', 'weights', 'free-weights', 'instagram'] as const;
+const ADMIN_TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'photos', 'variants', 'weights', 'free-weights', 'instagram'] as const;
 
 const TAB_LABELS: Record<Tab, string> = {
 	equipment: 'equipment',
 	gyms: 'gyms',
 	suggestions: 'suggestions',
+	removals: 'not here',
 	photos: 'photos',
 	variants: 'variants',
 	weights: 'weight stacks',
@@ -44,6 +45,7 @@ export default function AdminPage() {
 	const [promotingId, setPromotingId] = useState<string | null>(null);
 	const [activeTab, setActiveTab] = useState<Tab>('equipment');
 	const [suggestions, setSuggestions] = useState<PendingSuggestion[]>([]);
+	const [removals, setRemovals] = useState<PendingRemoval[]>([]);
 	const [photos, setPhotos] = useState<PendingPhoto[]>([]);
 	const [variants, setVariants] = useState<PendingVariant[]>([]);
 	const [weightStacks, setWeightStacks] = useState<PendingWeightStack[]>([]);
@@ -86,6 +88,7 @@ export default function AdminPage() {
 			setGyms(data.gyms || []);
 			setEquipment(data.equipment || []);
 			setSuggestions(data.suggestions || []);
+			setRemovals(data.removals || []);
 			setPhotos(data.photos || []);
 			setVariants(data.variants || []);
 			setWeightStacks(data.weightStacks || []);
@@ -136,6 +139,7 @@ export default function AdminPage() {
 			| 'gym'
 			| 'equipment'
 			| 'suggestion'
+			| 'removal'
 			| 'variant'
 			| 'weight-stack'
 			| 'gym-instagram'
@@ -157,6 +161,7 @@ export default function AdminPage() {
 				else if (type === 'gym-instagram') setGymInstagrams((prev) => prev.filter((gi) => gi.id !== id));
 				else if (type === 'free-weights') setFreeWeights((prev) => prev.filter((fw) => fw.id !== id));
 				else if (type === 'exercise-change') setExerciseChanges((prev) => prev.filter((ec) => ec.id !== id));
+				else if (type === 'removal') setRemovals((prev) => prev.filter((r) => r.id !== id));
 				else setSuggestions((prev) => prev.filter((s) => s.id !== id));
 			}, 600);
 		} catch (err) {
@@ -205,7 +210,7 @@ export default function AdminPage() {
 
 	// Exercise changes only count towards the badge for the people who can action them.
 	const totalPending =
-		gyms.length + equipment.length + suggestions.length + photos.length + variants.length +
+		gyms.length + equipment.length + suggestions.length + removals.length + photos.length + variants.length +
 		weightStacks.length + gymInstagrams.length + freeWeights.length +
 		(isSuperAdmin ? exerciseChanges.length : 0);
 	const visibleTabs = isSuperAdmin ? TABS : ADMIN_TABS;
@@ -246,6 +251,7 @@ export default function AdminPage() {
 							{tab === 'equipment' && <Dumbbell className="h-3.5 w-3.5" />}
 							{tab === 'gyms' && <Building2 className="h-3.5 w-3.5" />}
 							{tab === 'suggestions' && <Dumbbell className="h-3.5 w-3.5" />}
+							{tab === 'removals' && <MapPinOff className="h-3.5 w-3.5" />}
 							{tab === 'photos' && <ImageIcon className="h-3.5 w-3.5" />}
 							{tab === 'variants' && <Layers className="h-3.5 w-3.5" />}
 							{tab === 'weights' && <Weight className="h-3.5 w-3.5" />}
@@ -270,6 +276,11 @@ export default function AdminPage() {
 							{tab === 'suggestions' && suggestions.length > 0 && (
 								<span className="bg-sub-alt text-sub rounded-full px-1.5 py-0.5 text-xs">
 									{suggestions.length}
+								</span>
+							)}
+							{tab === 'removals' && removals.length > 0 && (
+								<span className="bg-sub-alt text-sub rounded-full px-1.5 py-0.5 text-xs">
+									{removals.length}
 								</span>
 							)}
 							{tab === 'photos' && photos.length > 0 && (
@@ -454,6 +465,59 @@ export default function AdminPage() {
 											state={state}
 											onApprove={() => handleAction('suggestion', s.id, 'approve')}
 											onReject={() => handleAction('suggestion', s.id, 'reject')}
+										/>
+									</div>
+								);
+							})
+						)}
+					</div>
+				)}
+
+				{/* Not here (chain template removal) Tab Content */}
+				{activeTab === 'removals' && (
+					<div className="space-y-2">
+						{removals.length === 0 ? (
+							<EmptyState label="No pending not here reports" />
+						) : (
+							removals.map((r) => {
+								const key = `removal-${r.id}`;
+								const state = actions[key];
+								return (
+									<div
+										key={r.id}
+										className={`bg-surface flex items-center gap-4 rounded-2xl p-4 transition-opacity duration-300 ${
+											state === 'done' ? 'opacity-0' : 'opacity-100'
+										}`}
+									>
+										<div className="bg-sub-alt relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+											{r.equipment_image_url ? (
+												<Image
+													src={r.equipment_image_url}
+													alt={r.equipment_name}
+													fill
+													sizes="40px"
+													className="object-cover"
+												/>
+											) : (
+												<Dumbbell className="text-sub h-4 w-4" />
+											)}
+										</div>
+										<div className="min-w-0 flex-1">
+											<p className="text-main text-sm font-medium">{r.equipment_name}</p>
+											<div className="text-sub mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+												<span className="text-main font-medium">{r.gym_name}</span>
+												<span>chain standard, reported not here</span>
+												<span className="flex items-center gap-1">
+													<Clock className="h-3 w-3" />
+													{formatDate(r.created_at)}
+												</span>
+												{r.submitted_by && <span>by {r.submitted_by}</span>}
+											</div>
+										</div>
+										<ActionButtons
+											state={state}
+											onApprove={() => handleAction('removal', r.id, 'approve')}
+											onReject={() => handleAction('removal', r.id, 'reject')}
 										/>
 									</div>
 								);

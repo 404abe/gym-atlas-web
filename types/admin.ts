@@ -30,6 +30,17 @@ export interface PendingSuggestion {
 	submitted_by?: string;
 }
 
+export interface PendingRemoval {
+	id: number;
+	gym_id: number;
+	equipment_id: number;
+	gym_name: string;
+	equipment_name: string;
+	equipment_image_url?: string;
+	created_at: string;
+	submitted_by?: string;
+}
+
 export interface PendingPhoto {
 	id: number;
 	brand: string;

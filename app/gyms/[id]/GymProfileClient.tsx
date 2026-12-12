@@ -13,7 +13,8 @@ import {
 	uploadGymImage,
 	updateGymInstagram,
 	submitGymFreeWeights,
-	removeGymEquipment
+	removeGymEquipment,
+	reportGymEquipmentNotHere
 } from '@/lib/api';
 import { Gym, GymEquipment, GymFreeWeightsInput } from '@/types/gym';
 import type { Equipment } from '@/types/equipment';
@@ -52,6 +53,7 @@ export default function GymProfileClient() {
 	const [showAddPanel, setShowAddPanel] = useState(false);
 	const [masterEquipment, setMasterEquipment] = useState<Equipment[]>([]);
 	const [pendingRemoveId, setPendingRemoveId] = useState<number | null>(null);
+	const [reportedIds, setReportedIds] = useState<number[]>([]);
 	const [equipmentView, setEquipmentView] = useState<'grid' | 'compact'>('grid');
 
 	// Instagram suggestion (for gyms with no handle yet) — staged for admin review.
@@ -129,6 +131,25 @@ export default function GymProfileClient() {
 		} catch (err) {
 			console.error('Failed to remove equipment:', err);
 			fetchGymEquipment(Number(id)).then(setEquipment).catch(console.error);
+		}
+	};
+
+	// "Not here" on a chain-standard item goes through the same review queue as
+	// other contributions; super admins' reports apply straight away.
+	const handleNotHere = async (equipmentId: number) => {
+		if (!requireAuth('report equipment')) return;
+		try {
+			const { status } = await reportGymEquipmentNotHere(Number(id), equipmentId);
+			if (status === 'approved') {
+				setEquipment((prev) => prev.filter((item) => item.equipment_id !== equipmentId));
+				addToast('Removed from this gym', 'success');
+			} else {
+				setReportedIds((prev) => [...prev, equipmentId]);
+				addToast('Thanks, submitted for review', 'success');
+			}
+		} catch (err) {
+			console.error('Failed to report equipment:', err);
+			addToast('Failed to report equipment', 'error');
 		}
 	};
 
@@ -396,6 +417,7 @@ export default function GymProfileClient() {
 				<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
 					{sortedEquipment.map((item) => {
 						const isPending = item.status === 'pending';
+						const isTemplate = item.source === 'chain_template' && !isPending;
 						return (
 							<button
 								key={item.equipment_id}
@@ -422,6 +444,25 @@ export default function GymProfileClient() {
 								<p className="text-sub text-[10px] uppercase tracking-wide">
 									{item.brand} · {item.series}
 								</p>
+								{isTemplate && (
+									<p className="text-sub flex items-center justify-between gap-1 text-[9px]">
+										<span>Chain standard, unverified</span>
+										{reportedIds.includes(item.equipment_id) ? (
+											<span>Reported</span>
+										) : (
+											<span
+												role="button"
+												onClick={(e) => {
+													e.stopPropagation();
+													handleNotHere(item.equipment_id);
+												}}
+												className="underline transition hover:text-red-400"
+											>
+												Not here
+											</span>
+										)}
+									</p>
+								)}
 								<div className="flex items-center justify-between gap-1">
 									<p className="text-main min-w-0 flex-1 truncate text-xs font-medium leading-tight">
 										{item.name}
@@ -461,6 +502,7 @@ export default function GymProfileClient() {
 				<div className="divide-border divide-y">
 					{sortedEquipment.map((item) => {
 						const isPending = item.status === 'pending';
+						const isTemplate = item.source === 'chain_template' && !isPending;
 						return (
 							<div
 								key={item.equipment_id}
@@ -491,8 +533,20 @@ export default function GymProfileClient() {
 									<p className="text-main text-sm font-medium">{item.full_name}</p>
 									<p className="text-sub text-xs">
 										{item.brand} · {item.series}
+										{isTemplate && <span> · Chain standard, unverified</span>}
 									</p>
 								</button>
+								{isTemplate &&
+									(reportedIds.includes(item.equipment_id) ? (
+										<span className="text-sub shrink-0 text-xs">Reported</span>
+									) : (
+										<button
+											onClick={() => handleNotHere(item.equipment_id)}
+											className="text-sub shrink-0 text-xs underline transition hover:text-red-400"
+										>
+											Not here
+										</button>
+									))}
 								<div className="flex shrink-0 items-center gap-2">
 									{isPending ? (
 										<span className="text-sub bg-main/10 rounded-full px-2 py-0.5 text-[9px]">
