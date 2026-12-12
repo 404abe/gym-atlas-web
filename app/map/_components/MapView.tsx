@@ -1,10 +1,19 @@
 'use client';
 
-import ReactMap, { Marker, type MapRef, type ViewStateChangeEvent } from 'react-map-gl/mapbox';
+import ReactMap, {
+	GeolocateControl,
+	Marker,
+	type GeolocateErrorEvent,
+	type GeolocateResultEvent,
+	type MapRef,
+	type ViewStateChangeEvent
+} from 'react-map-gl/mapbox';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Gym } from '@/types/gym';
 import { useTheme } from '@/app/contexts/ThemeContext';
 import { getMapStyle, getMapThemeClass } from '@/lib/mapStyle';
+import type { LatLng } from '@/lib/map-url';
+import type { InitialMapView } from '@/hooks/useMapUrlState';
 import { DESKTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import GymMarker, { type MarkerState } from './GymMarker';
 import { CLUSTER_MAX_ZOOM, clusterGymsCached, type GymCluster } from './clustering';
@@ -40,6 +49,11 @@ const CULL_SLACK = 0.4;
 const BOUNDS_THROTTLE_MS = 120;
 
 type Bounds = { west: number; south: number; east: number; north: number };
+
+const DEFAULT_CENTER: LatLng = { lat: 55.9533, lng: -3.1883 };
+const DEFAULT_ZOOM = 5;
+/** A shared link with a centre but no zoom opens at roughly town level. */
+const LINK_ZOOM = 12;
 
 function isClusterIntact(gyms: Gym[], clusterId: string, zoom: number) {
 	return clusterGymsCached(gyms, zoom).some((cluster) => cluster.id === clusterId);
@@ -146,19 +160,36 @@ export default function MapView({
 	gyms,
 	selectedGym,
 	onSelectGym,
-	userLocation,
-	matchedGymIds = null
+	matchedGymIds = null,
+	initialView = null,
+	onViewChange,
+	onGeolocate,
+	onGeolocateError
 }: {
 	gyms: Gym[];
 	selectedGym: Gym | null;
 	onSelectGym: (gym: Gym) => void;
-	userLocation: { lat: number; lng: number } | null;
 	/** Ids to highlight; others dim. `null` = no active filter, all pins normal. */
 	matchedGymIds?: Set<number> | null;
+	/** Camera (and selected gym) from a shared link; read once, at mount. */
+	initialView?: InitialMapView | null;
+	/** Called when the camera comes to rest, with the new centre and zoom. */
+	onViewChange?: (center: LatLng, zoom: number) => void;
+	/** The Near me control found the user. Nothing asks for location until it's pressed. */
+	onGeolocate?: (event: GeolocateResultEvent) => void;
+	onGeolocateError?: (event: GeolocateErrorEvent) => void;
 }) {
 	const mapRef = useRef<MapRef>(null);
 	const lastFlownGymId = useRef<number | null>(null);
-	const [zoom, setZoom] = useState(5);
+	// Snapshot of the link's camera; later prop changes never move the map.
+	const [startView] = useState(() => ({
+		center: initialView?.center ?? DEFAULT_CENTER,
+		zoom: initialView?.zoom ?? (initialView?.center ? LINK_ZOOM : DEFAULT_ZOOM)
+	}));
+	// A link that sets both a camera and a gym keeps the camera: the sender may
+	// have zoomed out on purpose, so selecting that gym mustn't fly in.
+	const holdForGymId = useRef(initialView?.center ? initialView.gymId : null);
+	const [zoom, setZoom] = useState(startView.zoom);
 	const [bounds, setBounds] = useState<Bounds | null>(null);
 	const [mapLoaded, setMapLoaded] = useState(false);
 	const { theme } = useTheme();
@@ -186,6 +217,7 @@ export default function MapView({
 	const chainGymsRef = useRef(chainGyms);
 	const independentGymsRef = useRef(independentGyms);
 	const onSelectGymRef = useRef(onSelectGym);
+	const onViewChangeRef = useRef(onViewChange);
 	const lastBoundsAt = useRef(0);
 	const cullMarginRef = useRef(compact ? CULL_MARGIN_COMPACT : CULL_MARGIN);
 
@@ -200,7 +232,8 @@ export default function MapView({
 
 	useEffect(() => {
 		onSelectGymRef.current = onSelectGym;
-	}, [onSelectGym]);
+		onViewChangeRef.current = onViewChange;
+	}, [onSelectGym, onViewChange]);
 
 	const selectGym = useCallback((gym: Gym) => onSelectGymRef.current(gym), []);
 
@@ -253,10 +286,15 @@ export default function MapView({
 		[refreshBounds]
 	);
 
-	const handleMoveEnd = useCallback(() => {
-		lastBoundsAt.current = performance.now();
-		refreshBounds();
-	}, [refreshBounds]);
+	const handleMoveEnd = useCallback(
+		(event: ViewStateChangeEvent) => {
+			lastBoundsAt.current = performance.now();
+			refreshBounds();
+			const { latitude, longitude, zoom: endZoom } = event.viewState;
+			onViewChangeRef.current?.({ lat: latitude, lng: longitude }, endZoom);
+		},
+		[refreshBounds]
+	);
 
 	const expandCluster = useCallback((cluster: GymCluster) => {
 		// The rendered clusters come from the quantised zoom, so the search has to
@@ -306,11 +344,6 @@ export default function MapView({
 	}, [clusters, bounds, selectedGym?.id]);
 
 	useEffect(() => {
-		if (!userLocation || !mapRef.current) return;
-		mapRef.current.flyTo({ center: [userLocation.lng, userLocation.lat], zoom: 12, duration: 1500 });
-	}, [userLocation]);
-
-	useEffect(() => {
 		if (!selectedGym || !mapRef.current) return;
 		// Only fly when the selection actually changes to a different gym. Without
 		// this, re-selecting the same pin (e.g. tap to open → tap to close → tap to
@@ -319,6 +352,10 @@ export default function MapView({
 		// re-opening the same gym stays put.
 		if (lastFlownGymId.current === selectedGym.id) return;
 		lastFlownGymId.current = selectedGym.id;
+		if (holdForGymId.current === selectedGym.id) {
+			holdForGymId.current = null; // only the link's own selection is held
+			return;
+		}
 
 		mapRef.current.flyTo({
 			center: [Number(selectedGym.lng), Number(selectedGym.lat)],
@@ -352,9 +389,9 @@ export default function MapView({
 			<ReactMap
 				ref={mapRef}
 				initialViewState={{
-					longitude: -3.1883,
-					latitude: 55.9533,
-					zoom: 5
+					longitude: startView.center.lng,
+					latitude: startView.center.lat,
+					zoom: startView.zoom
 				}}
 				mapboxAccessToken={process.env.NEXT_PUBLIC_MAPBOX_TOKEN}
 				mapStyle={mapStyle}
@@ -370,6 +407,14 @@ export default function MapView({
 					refreshBounds();
 				}}
 			>
+				{/* Bottom-right: the filter cards own the top-right corner. Moves the camera
+				    to the user itself, so there's no flyTo for it here. */}
+				<GeolocateControl
+					position="bottom-right"
+					showUserHeading={false}
+					onGeolocate={onGeolocate}
+					onError={onGeolocateError}
+				/>
 				{visibleClusters.map((cluster) => {
 					// A cluster is "matched" if any gym inside it matches; dimmed only
 					// when a filter is active and none of its gyms match.

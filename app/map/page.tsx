@@ -10,12 +10,16 @@ import KeyboardShortcutsModal from './_components/KeyboardShortcutsModal';
 import CommandPalette, { type PaletteAnchor } from './_components/CommandPalette';
 import SearchTrigger from './_components/SearchTrigger';
 import ChainFilterControl from './_components/ChainFilterControl';
+import NearestSortToggle from './_components/NearestSortToggle';
+import ShareMapButton from './_components/ShareMapButton';
 import { fetchChains, fetchGyms, type ChainWithCount } from '@/lib/api';
 import { applyChainFilter } from '@/lib/chain-filter';
+import { sortByDistance } from '@/lib/geo';
 import { useChainFilter } from '@/hooks/useChainFilter';
 import { Gym } from '@/types/gym';
 import { useGymFilter } from '@/app/contexts/GymFilterContext';
-import { useUserLocation } from '@/hooks/useUserLocation';
+import { useMapUrlState } from '@/hooks/useMapUrlState';
+import { useNearMe } from '@/hooks/useNearMe';
 import { DESKTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 
 /**
@@ -121,7 +125,8 @@ export default function Page() {
 	// The desktop search trigger, so ⌘K (no click) can still anchor the palette to it.
 	const desktopTriggerRef = useRef<HTMLDivElement>(null);
 	const { matchedGymIds } = useGymFilter();
-	const userLocation = useUserLocation();
+	// Location is only asked for when the map's Near me control is pressed.
+	const nearMe = useNearMe();
 	// Both layouts below stay in the tree (CSS picks which one shows), but only the
 	// active one may mount a map: two Mapbox instances means two WebGL contexts,
 	// two style loads and two sets of tile requests, which a phone feels. `null`
@@ -155,6 +160,16 @@ export default function Page() {
 			.then(setChains)
 			.catch(() => setChains([]));
 	}, []);
+
+	// Filters, selection and camera <-> the query string, so any view can be shared.
+	const { initialView, onViewChange } = useMapUrlState({
+		gyms,
+		chains,
+		chainState: chainFilter.state,
+		hydrateChains: chainFilter.hydrate,
+		selectedGym,
+		onSelectGym: setSelectedGym
+	});
 
 	// Cmd+. (Mac) / Ctrl+. toggles the gym list sidebar.
 	// Cmd+K (Mac) / Ctrl+K opens the search palette anchored to the search pill.
@@ -237,6 +252,13 @@ export default function Page() {
 			(g) => g.name.toLowerCase().includes(needle) || g.city?.toLowerCase().includes(needle)
 		);
 	}, [listGyms, gymSearch]);
+	const orderedGyms = useMemo(
+		() =>
+			nearMe.sortNearest && nearMe.location
+				? sortByDistance(searchFilteredGyms, nearMe.location)
+				: searchFilteredGyms,
+		[searchFilteredGyms, nearMe.sortNearest, nearMe.location]
+	);
 
 	const startSidebarResize = (startX: number) => {
 		const startWidth = sidebarCollapsed ? 48 : sidebarWidth;
@@ -274,9 +296,12 @@ export default function Page() {
 			<div className="bg-bg flex h-full flex-col overflow-hidden md:fixed md:inset-0 md:z-10">
 				{/* ── MOBILE LAYOUT ── */}
 				<div className="flex h-full flex-col md:hidden">
-					{/* search trigger — opens the command palette overlay */}
-					<div className="shrink-0 px-3 pt-2">
-						<SearchTrigger open={paletteOpen} onOpen={openPalette} />
+					{/* search trigger — opens the command palette overlay — and share link */}
+					<div className="flex shrink-0 gap-2 px-3 pt-2">
+						<div className="min-w-0 flex-1">
+							<SearchTrigger open={paletteOpen} onOpen={openPalette} />
+						</div>
+						<ShareMapButton />
 					</div>
 
 					{/* map — grows to fill the space above the gym search + stories row */}
@@ -301,8 +326,11 @@ export default function Page() {
 									gyms={mapGyms}
 									selectedGym={selectedGym}
 									onSelectGym={toggleSelectGym}
-									userLocation={userLocation}
 									matchedGymIds={mapMatched}
+									initialView={initialView}
+									onViewChange={onViewChange}
+									onGeolocate={nearMe.onGeolocate}
+									onGeolocateError={nearMe.onGeolocateError}
 								/>
 							)}
 							{/* selected-gym peek card — overlays the bottom of the map. It used to
@@ -314,7 +342,7 @@ export default function Page() {
 										<GymPeekCard
 											key={selectedGym.id}
 											gym={selectedGym}
-											userLocation={userLocation}
+											userLocation={nearMe.location}
 											onDismiss={() => setSelectedGym(null)}
 										/>
 									</div>
@@ -323,13 +351,19 @@ export default function Page() {
 						</div>
 					</div>
 
+					{/* Near me sort — only once the user has shared their location */}
+					{isDesktop !== true && nearMe.canSort && (
+						<div className="flex shrink-0 px-3 pt-2">
+							<NearestSortToggle value={nearMe.sortNearest} onChange={nearMe.setSortNearest} />
+						</div>
+					)}
+
 					{/* gym stories row — circular avatars at the bottom (mobile only) */}
 					{isDesktop !== true && (
 						<GymStoriesRow
-							gyms={searchFilteredGyms}
+							gyms={orderedGyms}
 							selectedGym={selectedGym}
 							onSelectGym={toggleSelectGym}
-							userLocation={userLocation}
 						/>
 					)}
 				</div>
@@ -354,17 +388,20 @@ export default function Page() {
 								</button>
 								<div className="bg-border mt-3 h-px w-5" />
 								<div className="text-sub mt-3 text-[10px] uppercase tracking-[0.18em] [writing-mode:vertical-rl]">
-									{searchFilteredGyms.length} gyms
+									{orderedGyms.length} gyms
 								</div>
 							</div>
 						) : (
 							<GymSidebar
-								gyms={searchFilteredGyms}
+								gyms={orderedGyms}
 								selectedGym={selectedGym}
 								onSelectGym={setSelectedGym}
 								gymSearch={gymSearch}
 								onGymSearchChange={setGymSearch}
 								onCollapse={() => setSidebarCollapsed(true)}
+								userLocation={nearMe.location}
+								sortNearest={nearMe.sortNearest}
+								onSortNearestChange={nearMe.canSort ? nearMe.setSortNearest : undefined}
 							/>
 						)}
 						<div
@@ -406,9 +443,13 @@ export default function Page() {
 					</div>
 					{/* Map — right, fills remaining space with proper rounded corners */}
 					<div className="border-border relative min-h-0 flex-1 overflow-hidden rounded-2xl border">
-						{/* search trigger — top left */}
-						<div ref={desktopTriggerRef} className="absolute left-3 top-3 z-10">
-							<SearchTrigger open={paletteOpen} onOpen={openPalette} />
+						{/* search trigger + share link — top left. The ref stays on the trigger
+						    alone: ⌘K anchors the palette to its box. */}
+						<div className="absolute left-3 top-3 z-10 flex gap-2">
+							<div ref={desktopTriggerRef}>
+								<SearchTrigger open={paletteOpen} onOpen={openPalette} />
+							</div>
+							<ShareMapButton />
 						</div>
 						<FilterCountBadge
 							total={chainVisibleGyms.length}
@@ -429,8 +470,11 @@ export default function Page() {
 								gyms={mapGyms}
 								selectedGym={selectedGym}
 								onSelectGym={setSelectedGym}
-								userLocation={userLocation}
 								matchedGymIds={mapMatched}
+								initialView={initialView}
+								onViewChange={onViewChange}
+								onGeolocate={nearMe.onGeolocate}
+								onGeolocateError={nearMe.onGeolocateError}
 							/>
 						)}
 					</div>

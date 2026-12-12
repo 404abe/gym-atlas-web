@@ -6,9 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn, matchesSearch } from '@/lib/utils';
 import { useGymFilter } from '@/app/contexts/GymFilterContext';
 import {
-	machineFullName,
-	machineLabel,
-	machinesForExercise,
+	brandFilterSpec,
+	exerciseFilterSpec,
+	machineFilterSpec,
 	matchesExercise,
 	popularBrands,
 	popularExercises,
@@ -110,34 +110,15 @@ export default function CommandPalette({
 	const activate = (row: Row) => {
 		if (row.kind === 'gym') {
 			onSelectGym(row.gym);
-		} else if (row.kind === 'exercise') {
-			const names = machinesForExercise(row.exercise, equipment, exercises).map(machineFullName);
-			toggleFilter(
-				{ kind: 'exercises', key: row.exercise.id, name: row.exercise.name, subtitle: 'Exercise' },
-				names
-			);
-		} else if (row.kind === 'machine') {
-			toggleFilter(
-				{
-					kind: 'machines',
-					key: row.machine.slug,
-					name: machineLabel(row.machine),
-					imageUrl: row.machine.image_url,
-					subtitle: row.machine.series
-				},
-				[machineFullName(row.machine)]
-			);
 		} else {
-			toggleBrandFilter(
-				{
-					kind: 'brands',
-					key: String(row.brand.id),
-					name: row.brand.name,
-					imageUrl: row.brand.logo_url,
-					subtitle: 'Brand'
-				},
-				row.brand.id
-			);
+			const spec =
+				row.kind === 'exercise'
+					? exerciseFilterSpec(row.exercise, equipment, exercises)
+					: row.kind === 'machine'
+						? machineFilterSpec(row.machine)
+						: brandFilterSpec(row.brand);
+			if ('brandId' in spec) toggleBrandFilter(spec.filter, spec.brandId);
+			else toggleFilter(spec.filter, spec.machineNames);
 		}
 		onClose();
 	};
