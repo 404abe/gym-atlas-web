@@ -2,20 +2,48 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import CompareSection, { type DisplayRow } from '@/components/compare/CompareSection';
+import GymHero from '@/components/compare/GymHero';
 import { fetchGymById, fetchGymEquipment } from '@/lib/api';
 import {
+	MAX_COMPARE,
 	MIN_COMPARE,
 	buildComparison,
 	compareHref,
 	differencesOnly,
-	parseCompareIds
+	parseCompareIds,
+	sectionsFor,
+	type GroupBy
 } from '@/lib/compare';
+import { FACILITIES, facilityDetail } from '@/lib/gym-facilities';
 import { dayPassLabel, triStateLabel, verifiedAgo } from '@/lib/practical-info';
+import { cn } from '@/lib/utils';
 import type { Gym, GymEquipment } from '@/types/gym';
 
 type Loaded = { gym: Gym; equipment: GymEquipment[] } | { error: true; id: number };
+
+const GROUP_OPTIONS: { value: GroupBy; label: string }[] = [
+	{ value: 'body', label: 'Body part' },
+	{ value: 'brand', label: 'Brand' }
+];
+
+const isUnrecorded = (text: string) => text === 'Unknown' || text === 'None listed' || text === 'None yet';
+
+/** A text row built from one value per gym; hidden in "differences only" when every gym matches. */
+function factRow(key: string, label: string, gyms: Gym[], value: (g: Gym) => string, note?: (g: Gym) => string | null): DisplayRow {
+	return {
+		key,
+		label,
+		cells: gyms.map((g) => {
+			const text = value(g);
+			return { text, note: note?.(g) ?? undefined, muted: isUnrecorded(text) };
+		})
+	};
+}
+
+const hasDifference = (row: DisplayRow) => new Set(row.cells.map((c) => c.text)).size > 1;
 
 export default function CompareClient() {
 	const router = useRouter();
@@ -24,6 +52,7 @@ export default function CompareClient() {
 	const ids = useMemo(() => (idsKey ? idsKey.split(',').map(Number) : []), [idsKey]);
 	const [loaded, setLoaded] = useState<{ key: string; data: Loaded[] } | null>(null);
 	const [onlyDifferences, setOnlyDifferences] = useState(false);
+	const [groupBy, setGroupBy] = useState<GroupBy>('body');
 
 	useEffect(() => {
 		if (ids.length < MIN_COMPARE) return;
@@ -76,114 +105,150 @@ export default function CompareClient() {
 	}
 
 	const gyms = found.map((f) => f.gym);
-	const groups = buildComparison(found.map((f) => f.equipment));
-	const shown = onlyDifferences ? differencesOnly(groups) : groups;
-	const cols = `minmax(11rem,1.4fr) repeat(${gyms.length}, minmax(8.5rem,1fr))`;
+	const columns = gyms.length;
+	const cols = { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` };
 
 	const removeGym = (id: number) => {
 		const next = gyms.map((g) => g.id).filter((g) => g !== id);
 		router.replace(next.length >= MIN_COMPARE ? compareHref(next) : '/compare');
 	};
 
-	const facts: { label: string; value: (g: Gym) => string }[] = [
-		{ label: 'Day pass', value: (g) => dayPassLabel(g) },
-		{ label: '24/7', value: (g) => triStateLabel(g.is_24_7) },
-		{ label: 'Chain', value: (g) => g.chain?.name ?? 'Independent' },
-		{ label: 'Machines', value: (g) => String(g.unique_machines ?? 0) },
-		{ label: 'Rating', value: (g) => (g.rating || g.avg_rating ? Number(g.rating ?? g.avg_rating).toFixed(1) : 'None yet') },
-		{ label: 'Open now', value: (g) => (g.opening_hours ? (g.opening_hours.openNow ? 'Yes' : 'No') : 'Unknown') }
+	const overview: DisplayRow[] = [
+		factRow('day-pass', 'Day pass', gyms, dayPassLabel, (g) => verifiedAgo(g.practical_info_verified_at)),
+		factRow('24-7', 'Open 24/7', gyms, (g) => triStateLabel(g.is_24_7)),
+		factRow('chain', 'Chain', gyms, (g) => g.chain?.name ?? 'Independent')
 	];
+	const freeWeights: DisplayRow[] = FACILITIES.map((f) =>
+		factRow(f.key, f.label, gyms, (g) => facilityDetail(g, f.key))
+	);
+
+	const equipmentGroups = buildComparison(found.map((f) => f.equipment));
+	const equipmentSections = sectionsFor(onlyDifferences ? differencesOnly(equipmentGroups) : equipmentGroups, groupBy).map(
+		(s) => ({
+			title: s.title,
+			rows: s.rows.map(
+				(row): DisplayRow => ({
+					key: String(row.equipmentId),
+					label: row.name,
+					sub: groupBy === 'body' ? row.brand : row.bodyPart,
+					photo: row.imageUrl,
+					cells: row.cells.map((cell) =>
+						cell.state === 'present'
+							? {
+									text: cell.quantity > 1 ? `${cell.quantity} machines` : 'Yes',
+									note: cell.unverified ? 'Chain standard, unverified' : undefined
+								}
+							: { text: 'Not listed', muted: true }
+					)
+				})
+			)
+		})
+	);
+
+	const factSections = [
+		{ title: 'Overview', rows: overview },
+		{ title: 'Free weights', rows: freeWeights }
+	].map((s) => ({ ...s, rows: onlyDifferences ? s.rows.filter(hasDifference) : s.rows }));
+	const sections = [...factSections, ...equipmentSections].filter((s) => s.rows.length > 0);
 
 	return (
-		<main className="mx-auto w-full max-w-5xl px-4 py-10 md:px-6">
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h1 className="text-main text-2xl font-semibold tracking-tight">Compare gyms</h1>
-				<label className="text-sub flex items-center gap-2 text-sm">
-					<input
-						type="checkbox"
-						checked={onlyDifferences}
-						onChange={(e) => setOnlyDifferences(e.target.checked)}
-					/>
-					Differences only
-				</label>
+		<main className="mx-auto w-full max-w-3xl px-5 pt-10 pb-16 md:px-6">
+			<h1 className="text-main text-center text-4xl leading-[1.1] font-bold tracking-tight">Compare gyms</h1>
+			<p className="mt-4 text-center text-[17px]">
+				<Link href="/map" className="text-accent hover:underline">
+					Browse all gyms &rsaquo;
+				</Link>
+			</p>
+			{missing > 0 && <p className="text-sub mt-2 text-center text-xs">{missing} gym could not be loaded and was left out.</p>}
+
+			<div className="bg-bg sticky top-0 z-20 mt-8 grid gap-4 py-2" style={cols}>
+				{gyms.map((g) => (
+					<div key={g.id} className="border-border flex min-h-11 min-w-0 items-center justify-between gap-2 border-b">
+						<div className="min-w-0">
+							<Link href={`/gyms/${g.id}`} className="text-main block truncate text-[17px] leading-6 font-semibold hover:underline">
+								{g.name}
+							</Link>
+							{g.city && <span className="text-sub block truncate text-xs">{g.city}</span>}
+						</div>
+						<button
+							type="button"
+							onClick={() => removeGym(g.id)}
+							aria-label={`Remove ${g.name}`}
+							className="text-sub hover:text-main flex h-9 w-9 shrink-0 items-center justify-center"
+						>
+							<X className="h-4 w-4" />
+						</button>
+					</div>
+				))}
 			</div>
-			{missing > 0 && (
-				<p className="text-sub mt-2 text-xs">{missing} gym could not be loaded and was left out.</p>
+
+			<div className="mt-5 grid gap-4" style={cols}>
+				{gyms.map((g) => (
+					<GymHero key={g.id} gym={g} />
+				))}
+			</div>
+
+			{gyms.length < MAX_COMPARE && (
+				<p className="mt-6 text-center text-[17px]">
+					<Link href="/map" className="text-accent hover:underline">
+						+ Add a gym to compare
+					</Link>
+				</p>
 			)}
 
-			<div className="border-border mt-6 overflow-x-auto rounded-xl border">
-				<div className="grid min-w-max text-sm" style={{ gridTemplateColumns: cols }}>
-					<div className="bg-bg border-border sticky left-0 z-10 border-b p-3" />
-					{gyms.map((g) => (
-						<div key={g.id} className="border-border flex items-start justify-between gap-2 border-b border-l p-3">
-							<div className="min-w-0">
-								<Link href={`/gyms/${g.id}`} className="text-main block truncate font-medium hover:underline">
-									{g.name}
-								</Link>
-								<span className="text-sub text-xs">{g.city}</span>
-							</div>
+			<div className="mt-8 flex flex-col gap-4">
+				<div className="flex items-center justify-between gap-3">
+					<span className="text-sub text-[15px]">Group equipment by</span>
+					<div role="group" aria-label="Group equipment by" className="bg-sub-alt flex rounded-xl p-0.5">
+						{GROUP_OPTIONS.map((o) => (
 							<button
+								key={o.value}
 								type="button"
-								onClick={() => removeGym(g.id)}
-								aria-label={`Remove ${g.name}`}
-								className="text-sub hover:text-main shrink-0"
+								aria-pressed={groupBy === o.value}
+								onClick={() => setGroupBy(o.value)}
+								className={cn(
+									'text-main min-h-10 rounded-[10px] px-4 text-[15px]',
+									groupBy === o.value ? 'bg-bg font-semibold shadow-sm' : 'font-medium'
+								)}
 							>
-								<X className="h-3.5 w-3.5" />
+								{o.label}
 							</button>
-						</div>
-					))}
-
-					{facts.map((fact) => (
-						<Fragment key={fact.label}>
-							<div className="bg-bg text-sub border-border sticky left-0 z-10 border-b p-3 text-xs">
-								{fact.label}
-							</div>
-							{gyms.map((g) => (
-								<div key={g.id} className="text-main border-border border-b border-l p-3">
-									{fact.value(g)}
-									{fact.label === 'Day pass' && verifiedAgo(g.practical_info_verified_at) && (
-										<span className="text-sub block text-[11px]">{verifiedAgo(g.practical_info_verified_at)}</span>
-									)}
-								</div>
-							))}
-						</Fragment>
-					))}
-
-					{shown.length === 0 && (
-						<div className="text-sub col-span-full p-4 text-sm">
-							{onlyDifferences ? 'These gyms list the same machines.' : 'No equipment recorded yet.'}
-						</div>
-					)}
-					{shown.map((group) => (
-						<Fragment key={group.brand}>
-							<div className="bg-sub-alt text-main border-border col-span-full border-b px-3 py-2 text-xs font-semibold tracking-wide uppercase">
-								{group.brand}
-							</div>
-							{group.rows.map((row) => (
-								<Fragment key={row.equipmentId}>
-									<div className="bg-bg text-main border-border sticky left-0 z-10 border-b p-3">
-										{row.name}
-									</div>
-									{row.cells.map((cell, i) => (
-										<div key={i} className="border-border border-b border-l p-3">
-											{cell.state === 'present' ? (
-												<span className="text-main">
-													{cell.quantity > 1 ? `${cell.quantity} machines` : 'Yes'}
-													{cell.unverified && (
-														<span className="text-sub block text-[11px]">Chain standard, unverified</span>
-													)}
-												</span>
-											) : (
-												<span className="text-sub">Not listed</span>
-											)}
-										</div>
-									))}
-								</Fragment>
-							))}
-						</Fragment>
-					))}
+						))}
+					</div>
+				</div>
+				<div className="flex items-center justify-between gap-3">
+					<span id="differences-label" className="text-sub text-[15px]">
+						Show differences only
+					</span>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={onlyDifferences}
+						aria-labelledby="differences-label"
+						onClick={() => setOnlyDifferences((v) => !v)}
+						className={cn(
+							'relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors motion-reduce:transition-none',
+							onlyDifferences ? 'bg-accent' : 'bg-border'
+						)}
+					>
+						<span
+							className={cn(
+								'bg-bg absolute top-0.5 h-[27px] w-[27px] rounded-full shadow transition-all motion-reduce:transition-none',
+								onlyDifferences ? 'left-[22px]' : 'left-0.5'
+							)}
+						/>
+					</button>
 				</div>
 			</div>
+
+			{sections.length === 0 && (
+				<p className="text-sub mt-8 text-center text-sm">
+					{onlyDifferences ? 'These gyms list the same machines.' : 'No equipment recorded yet.'}
+				</p>
+			)}
+			{sections.map((s) => (
+				<CompareSection key={`${groupBy}-${s.title}`} title={s.title} rows={s.rows} columns={columns} />
+			))}
 		</main>
 	);
 }
