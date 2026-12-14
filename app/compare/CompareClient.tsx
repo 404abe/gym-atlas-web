@@ -4,15 +4,16 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import CompareSection, { type DisplayRow } from '@/components/compare/CompareSection';
+import CompareSection, { FactSection, type DisplayRow } from '@/components/compare/CompareSection';
 import GymHero from '@/components/compare/GymHero';
 import { fetchGymById, fetchGymEquipment } from '@/lib/api';
 import {
 	MAX_COMPARE,
 	MIN_COMPARE,
+	alignRows,
 	buildComparison,
 	compareHref,
-	differencesOnly,
+	machineCounts,
 	parseCompareIds,
 	sectionsFor,
 	type GroupBy
@@ -122,34 +123,16 @@ export default function CompareClient() {
 		factRow(f.key, f.label, gyms, (g) => facilityDetail(g, f.key))
 	);
 
-	const equipmentGroups = buildComparison(found.map((f) => f.equipment));
-	const equipmentSections = sectionsFor(onlyDifferences ? differencesOnly(equipmentGroups) : equipmentGroups, groupBy).map(
-		(s) => ({
-			title: s.title,
-			rows: s.rows.map(
-				(row): DisplayRow => ({
-					key: String(row.equipmentId),
-					label: row.name,
-					sub: groupBy === 'body' ? row.brand : row.bodyPart,
-					photo: row.imageUrl,
-					cells: row.cells.map((cell) =>
-						cell.state === 'present'
-							? {
-									text: cell.quantity > 1 ? `${cell.quantity} machines` : 'Yes',
-									note: cell.unverified ? 'Chain standard, unverified' : undefined
-								}
-							: { text: 'Not listed', muted: true }
-					)
-				})
-			)
-		})
-	);
+	const equipmentSections = sectionsFor(buildComparison(found.map((f) => f.equipment)), groupBy)
+		.map((s) => ({ title: s.title, counts: machineCounts(s.rows), lines: alignRows(s.rows, onlyDifferences) }))
+		.filter((s) => s.lines.length > 0);
 
 	const factSections = [
 		{ title: 'Overview', rows: overview },
 		{ title: 'Free weights', rows: freeWeights }
-	].map((s) => ({ ...s, rows: onlyDifferences ? s.rows.filter(hasDifference) : s.rows }));
-	const sections = [...factSections, ...equipmentSections].filter((s) => s.rows.length > 0);
+	]
+		.map((s) => ({ ...s, rows: onlyDifferences ? s.rows.filter(hasDifference) : s.rows }))
+		.filter((s) => s.rows.length > 0);
 
 	return (
 		<main className="mx-auto w-full max-w-3xl px-5 pt-10 pb-16 md:px-6">
@@ -161,7 +144,7 @@ export default function CompareClient() {
 			</p>
 			{missing > 0 && <p className="text-sub mt-2 text-center text-xs">{missing} gym could not be loaded and was left out.</p>}
 
-			<div className="bg-bg sticky top-0 z-20 mt-8 grid gap-4 py-2" style={cols}>
+			<div className="bg-bg sticky top-0 z-20 mt-8 grid gap-x-8 py-2" style={cols}>
 				{gyms.map((g) => (
 					<div key={g.id} className="border-border flex min-h-11 min-w-0 items-center justify-between gap-2 border-b">
 						<div className="min-w-0">
@@ -182,7 +165,7 @@ export default function CompareClient() {
 				))}
 			</div>
 
-			<div className="mt-5 grid gap-4" style={cols}>
+			<div className="mt-5 grid gap-x-8" style={cols}>
 				{gyms.map((g) => (
 					<GymHero key={g.id} gym={g} />
 				))}
@@ -241,13 +224,16 @@ export default function CompareClient() {
 				</div>
 			</div>
 
-			{sections.length === 0 && (
+			{factSections.length + equipmentSections.length === 0 && (
 				<p className="text-sub mt-8 text-center text-sm">
 					{onlyDifferences ? 'These gyms list the same machines.' : 'No equipment recorded yet.'}
 				</p>
 			)}
-			{sections.map((s) => (
-				<CompareSection key={`${groupBy}-${s.title}`} title={s.title} rows={s.rows} columns={columns} />
+			{factSections.map((s) => (
+				<FactSection key={s.title} title={s.title} rows={s.rows} columns={columns} />
+			))}
+			{equipmentSections.map((s) => (
+				<CompareSection key={`${groupBy}-${s.title}`} title={s.title} lines={s.lines} counts={s.counts} columns={columns} />
 			))}
 		</main>
 	);

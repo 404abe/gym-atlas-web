@@ -56,6 +56,10 @@ export interface CompareRow {
 	equipmentId: number;
 	name: string;
 	brand: string;
+	/** Product line, e.g. "Nitro" or "Evo"; empty when the machine has none. */
+	series: string;
+	/** The machine's own name, without brand or series, e.g. "Vertical Chest". */
+	model: string;
 	bodyPart: BodyPart;
 	imageUrl: string | null;
 	cells: CompareCell[];
@@ -105,6 +109,8 @@ export function buildComparison(lists: GymEquipment[][]): CompareGroup[] {
 						equipmentId: item.equipment_id,
 						name,
 						brand: item.brand?.trim() || 'Other',
+						series: item.series?.trim() ?? '',
+						model: item.name?.trim() || name,
 						bodyPart: bodyPartOf(item.name || name),
 						imageUrl: item.image_url ?? null,
 						cells: lists.map((): CompareCell => ({ state: 'absent' }))
@@ -142,3 +148,69 @@ export function differencesOnly(groups: CompareGroup[]): CompareGroup[] {
 		.map((g) => ({ ...g, rows: g.rows.filter(rowDiffers) }))
 		.filter((g) => g.rows.length > 0);
 }
+
+export type PresentCell = Extract<CompareCell, { state: 'present' }>;
+
+/** One machine in one gym's column, or null for an empty spot. */
+export type AlignedCell = { row: CompareRow; cell: PresentCell } | null;
+
+export interface AlignedLine {
+	key: string;
+	/** Every gym has this machine. */
+	shared: boolean;
+	cells: AlignedCell[];
+}
+
+const presentCount = (row: CompareRow) => row.cells.filter((c) => c.state === 'present').length;
+
+const lineOf = (rows: (CompareRow | null)[], shared: boolean): AlignedLine => ({
+	key: rows.map((r) => r?.equipmentId ?? '-').join(':'),
+	shared,
+	cells: rows.map((row, i) => {
+		const cell = row?.cells[i];
+		return row && cell?.state === 'present' ? { row, cell } : null;
+	})
+});
+
+/**
+ * Lays one section's machines out as lines across the gyms' columns. Machines
+ * every gym has come first, the same machine side by side. Machines some but not
+ * all of three gyms have come next, still aligned, with a gap where one is missing.
+ * Each gym's remaining machines then fill its own column from the top, machines
+ * with the same name ("Shoulder Press") side by side first, so a shorter column
+ * simply ends early. With onlyDifferences the shared lines are left out.
+ */
+export function alignRows(rows: CompareRow[], onlyDifferences = false): AlignedLine[] {
+	if (rows.length === 0) return [];
+	const gyms = rows[0].cells.length;
+	const lines: AlignedLine[] = [];
+
+	if (!onlyDifferences) {
+		for (const row of rows) if (presentCount(row) === gyms) lines.push(lineOf(Array(gyms).fill(row), true));
+	}
+	for (const row of rows) {
+		const n = presentCount(row);
+		if (n > 1 && n < gyms) lines.push(lineOf(Array(gyms).fill(row), false));
+	}
+
+	const queues: CompareRow[][] = Array.from({ length: gyms }, (_, i) =>
+		rows.filter((r) => presentCount(r) === 1 && r.cells[i].state === 'present')
+	);
+	const modelKey = (r: CompareRow) => r.model.toLowerCase();
+	const models = [...new Set(queues.flat().map(modelKey))].sort();
+	for (const model of models) {
+		for (;;) {
+			const picks = queues.map((q) => q.find((r) => modelKey(r) === model) ?? null);
+			if (picks.filter(Boolean).length < 2) break;
+			picks.forEach((r, i) => r && queues[i].splice(queues[i].indexOf(r), 1));
+			lines.push(lineOf(picks, false));
+		}
+	}
+	const longest = Math.max(...queues.map((q) => q.length));
+	for (let i = 0; i < longest; i++) lines.push(lineOf(queues.map((q) => q[i] ?? null), false));
+	return lines;
+}
+
+/** How many machines each gym has in a section, in column order. */
+export const machineCounts = (rows: CompareRow[]): number[] =>
+	rows.length === 0 ? [] : rows[0].cells.map((_, i) => rows.filter((r) => r.cells[i].state === 'present').length);
