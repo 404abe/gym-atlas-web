@@ -61,7 +61,7 @@ export default function CompareSection({ title, rows, columns }: { title: string
 				rows.map((row) => (
 					<div key={row.key} className="pt-4">
 						{row.photo !== undefined ? (
-							<div className="flex items-center justify-center gap-3">
+							<div className="flex items-center gap-3">
 								<MachinePhoto src={row.photo} name={row.label} />
 								<div className="min-w-0 text-left">
 									<div className="text-main text-[15px] leading-5 font-semibold">{row.label}</div>
