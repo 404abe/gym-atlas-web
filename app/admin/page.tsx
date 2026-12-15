@@ -4,26 +4,29 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { Check, X, Building2, Dumbbell, Clock, Users, ShieldCheck, ImageIcon, Layers, Weight, Activity, Tag, Upload, MapPinOff } from 'lucide-react';
+import { Check, X, Building2, Dumbbell, Clock, Users, ShieldCheck, ImageIcon, Layers, Weight, Activity, Tag, Upload, MapPinOff, Info } from 'lucide-react';
 import { FaInstagram } from 'react-icons/fa';
 import { fetchAdminPending, fetchAdminUsers, adminAction, adminPhotoAction, makeAdmin, fetchBrands, adminUpdateBrandLogo, type Brand } from '@/lib/api';
 import BrandLogo from '@/components/ui/BrandLogo';
-import { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
+import { formatPence } from '@/lib/practical-info';
+import { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPracticalInfo, PendingGymHours, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
 
 type ActionState = Record<string, 'approving' | 'rejecting' | 'done'>;
 
-const TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'photos', 'variants', 'weights', 'free-weights', 'instagram', 'exercises', 'brands', 'users'] as const;
+const TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'details', 'hours', 'photos', 'variants', 'weights', 'free-weights', 'instagram', 'exercises', 'brands', 'users'] as const;
 type Tab = (typeof TABS)[number];
 
 // Exercise mapping changes are confirmed by super admins only, so the tab is
 // hidden from plain admins alongside user management.
-const ADMIN_TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'photos', 'variants', 'weights', 'free-weights', 'instagram'] as const;
+const ADMIN_TABS = ['equipment', 'gyms', 'suggestions', 'removals', 'details', 'hours', 'photos', 'variants', 'weights', 'free-weights', 'instagram'] as const;
 
 const TAB_LABELS: Record<Tab, string> = {
 	equipment: 'equipment',
 	gyms: 'gyms',
 	suggestions: 'suggestions',
 	removals: 'not here',
+	details: 'day pass info',
+	hours: 'opening hours',
 	photos: 'photos',
 	variants: 'variants',
 	weights: 'weight stacks',
@@ -46,6 +49,8 @@ export default function AdminPage() {
 	const [activeTab, setActiveTab] = useState<Tab>('equipment');
 	const [suggestions, setSuggestions] = useState<PendingSuggestion[]>([]);
 	const [removals, setRemovals] = useState<PendingRemoval[]>([]);
+	const [practicalInfo, setPracticalInfo] = useState<PendingPracticalInfo[]>([]);
+	const [gymHours, setGymHours] = useState<PendingGymHours[]>([]);
 	const [photos, setPhotos] = useState<PendingPhoto[]>([]);
 	const [variants, setVariants] = useState<PendingVariant[]>([]);
 	const [weightStacks, setWeightStacks] = useState<PendingWeightStack[]>([]);
@@ -89,6 +94,8 @@ export default function AdminPage() {
 			setEquipment(data.equipment || []);
 			setSuggestions(data.suggestions || []);
 			setRemovals(data.removals || []);
+			setPracticalInfo(data.practicalInfo || []);
+			setGymHours(data.gymHours || []);
 			setPhotos(data.photos || []);
 			setVariants(data.variants || []);
 			setWeightStacks(data.weightStacks || []);
@@ -140,6 +147,8 @@ export default function AdminPage() {
 			| 'equipment'
 			| 'suggestion'
 			| 'removal'
+			| 'practical-info'
+			| 'gym-hours'
 			| 'variant'
 			| 'weight-stack'
 			| 'gym-instagram'
@@ -162,6 +171,8 @@ export default function AdminPage() {
 				else if (type === 'free-weights') setFreeWeights((prev) => prev.filter((fw) => fw.id !== id));
 				else if (type === 'exercise-change') setExerciseChanges((prev) => prev.filter((ec) => ec.id !== id));
 				else if (type === 'removal') setRemovals((prev) => prev.filter((r) => r.id !== id));
+				else if (type === 'practical-info') setPracticalInfo((prev) => prev.filter((p) => p.id !== id));
+				else if (type === 'gym-hours') setGymHours((prev) => prev.filter((h) => h.id !== id));
 				else setSuggestions((prev) => prev.filter((s) => s.id !== id));
 			}, 600);
 		} catch (err) {
@@ -210,7 +221,7 @@ export default function AdminPage() {
 
 	// Exercise changes only count towards the badge for the people who can action them.
 	const totalPending =
-		gyms.length + equipment.length + suggestions.length + removals.length + photos.length + variants.length +
+		gyms.length + equipment.length + suggestions.length + removals.length + practicalInfo.length + gymHours.length + photos.length + variants.length +
 		weightStacks.length + gymInstagrams.length + freeWeights.length +
 		(isSuperAdmin ? exerciseChanges.length : 0);
 	const visibleTabs = isSuperAdmin ? TABS : ADMIN_TABS;
@@ -252,6 +263,8 @@ export default function AdminPage() {
 							{tab === 'gyms' && <Building2 className="h-3.5 w-3.5" />}
 							{tab === 'suggestions' && <Dumbbell className="h-3.5 w-3.5" />}
 							{tab === 'removals' && <MapPinOff className="h-3.5 w-3.5" />}
+							{tab === 'details' && <Info className="h-3.5 w-3.5" />}
+							{tab === 'hours' && <Clock className="h-3.5 w-3.5" />}
 							{tab === 'photos' && <ImageIcon className="h-3.5 w-3.5" />}
 							{tab === 'variants' && <Layers className="h-3.5 w-3.5" />}
 							{tab === 'weights' && <Weight className="h-3.5 w-3.5" />}
@@ -281,6 +294,16 @@ export default function AdminPage() {
 							{tab === 'removals' && removals.length > 0 && (
 								<span className="bg-sub-alt text-sub rounded-full px-1.5 py-0.5 text-xs">
 									{removals.length}
+								</span>
+							)}
+							{tab === 'details' && practicalInfo.length > 0 && (
+								<span className="bg-sub-alt text-sub rounded-full px-1.5 py-0.5 text-xs">
+									{practicalInfo.length}
+								</span>
+							)}
+							{tab === 'hours' && gymHours.length > 0 && (
+								<span className="bg-sub-alt text-sub rounded-full px-1.5 py-0.5 text-xs">
+									{gymHours.length}
 								</span>
 							)}
 							{tab === 'photos' && photos.length > 0 && (
@@ -466,6 +489,109 @@ export default function AdminPage() {
 											onApprove={() => handleAction('suggestion', s.id, 'approve')}
 											onReject={() => handleAction('suggestion', s.id, 'reject')}
 										/>
+									</div>
+								);
+							})
+						)}
+					</div>
+				)}
+
+				{/* Day pass info suggestions Tab Content */}
+				{activeTab === 'details' && (
+					<div className="space-y-2">
+						{practicalInfo.length === 0 ? (
+							<EmptyState label="No pending day pass suggestions" />
+						) : (
+							practicalInfo.map((p) => {
+								const key = `practical-info-${p.id}`;
+								const state = actions[key];
+								const yesNo = (v: boolean | null | undefined) => (v === true ? 'Yes' : v === false ? 'No' : 'Unknown');
+								const price = (v: number | null | undefined) => (v === null || v === undefined ? 'Unknown' : formatPence(v));
+								const rows: { label: string; current: string; proposed: string | null }[] = [
+									{ label: 'Day pass available', current: yesNo(p.day_pass_available), proposed: p.pending_practical_info.day_pass_available === undefined ? null : yesNo(p.pending_practical_info.day_pass_available) },
+									{ label: 'Day pass price', current: price(p.day_pass_price_pence), proposed: p.pending_practical_info.day_pass_price_pence === undefined ? null : price(p.pending_practical_info.day_pass_price_pence) },
+									{ label: 'Open 24/7', current: yesNo(p.is_24_7), proposed: p.pending_practical_info.is_24_7 === undefined ? null : yesNo(p.pending_practical_info.is_24_7) },
+									{ label: 'Day pass link', current: p.day_pass_url ?? 'Unknown', proposed: p.pending_practical_info.day_pass_url ?? null }
+								].filter((r) => r.proposed !== null);
+								return (
+									<div
+										key={p.id}
+										className={`bg-surface flex items-start gap-4 rounded-2xl p-4 transition-opacity duration-300 ${
+											state === 'done' ? 'opacity-0' : 'opacity-100'
+										}`}
+									>
+										<div className="min-w-0 flex-1">
+											<p className="text-main text-sm font-medium">{p.name}</p>
+											<p className="text-sub text-xs">
+												{[p.city, p.country].filter(Boolean).join(', ')}
+												{p.submitted_by && ` · by ${p.submitted_by}`}
+											</p>
+											<div className="mt-2 space-y-1 text-xs">
+												{rows.map((r) => (
+													<p key={r.label} className="text-sub break-all">
+														{r.label}: {r.current} <span className="text-main">to {r.proposed}</span>
+													</p>
+												))}
+											</div>
+										</div>
+										<ActionButtons
+											state={state}
+											onApprove={() => handleAction('practical-info', p.id, 'approve')}
+											onReject={() => handleAction('practical-info', p.id, 'reject')}
+										/>
+									</div>
+								);
+							})
+						)}
+					</div>
+				)}
+
+				{/* Opening hours suggestions Tab Content */}
+				{activeTab === 'hours' && (
+					<div className="space-y-2">
+						{gymHours.length === 0 ? (
+							<EmptyState label="No pending opening hours suggestions" />
+						) : (
+							gymHours.map((h) => {
+								const key = `gym-hours-${h.id}`;
+								const state = actions[key];
+								return (
+									<div
+										key={h.id}
+										className={`bg-surface rounded-2xl p-4 transition-opacity duration-300 ${
+											state === 'done' ? 'opacity-0' : 'opacity-100'
+										}`}
+									>
+										<div className="flex items-start gap-4">
+											<div className="min-w-0 flex-1">
+												<p className="text-main text-sm font-medium">{h.name}</p>
+												<p className="text-sub text-xs">
+													{[h.city, h.country].filter(Boolean).join(', ')}
+													{h.submitted_by && ` · by ${h.submitted_by}`}
+												</p>
+											</div>
+											<ActionButtons
+												state={state}
+												onApprove={() => handleAction('gym-hours', h.id, 'approve')}
+												onReject={() => handleAction('gym-hours', h.id, 'reject')}
+											/>
+										</div>
+										<div className="mt-3 grid gap-4 text-xs sm:grid-cols-2">
+											<div>
+												<p className="text-sub mb-1 font-medium">Current</p>
+												{h.current_hours?.length ? (
+													h.current_hours.map((line) => <p key={line} className="text-sub">{line}</p>)
+												) : (
+													<p className="text-sub">No hours yet</p>
+												)}
+											</div>
+											<div>
+												<p className="text-main mb-1 font-medium">Suggested</p>
+												{h.pending_hours.map((line) => (
+													<p key={line} className="text-main">{line}</p>
+												))}
+											</div>
+										</div>
 									</div>
 								);
 							})

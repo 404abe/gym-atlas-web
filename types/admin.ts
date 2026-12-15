@@ -41,6 +41,36 @@ export interface PendingRemoval {
 	submitted_by?: string;
 }
 
+export interface PendingPracticalInfo {
+	id: number;
+	name: string;
+	city?: string;
+	country?: string;
+	image_url?: string;
+	day_pass_available: boolean | null;
+	day_pass_price_pence: number | null;
+	is_24_7: boolean | null;
+	day_pass_url: string | null;
+	pending_practical_info: {
+		day_pass_available?: boolean;
+		day_pass_price_pence?: number;
+		is_24_7?: boolean;
+		day_pass_url?: string;
+	};
+	submitted_by?: string;
+}
+
+export interface PendingGymHours {
+	id: number;
+	name: string;
+	city?: string;
+	country?: string;
+	image_url?: string;
+	current_hours: string[] | null;
+	pending_hours: string[];
+	submitted_by?: string;
+}
+
 export interface PendingPhoto {
 	id: number;
 	brand: string;
