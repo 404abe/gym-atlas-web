@@ -1,7 +1,8 @@
 import { API_URL } from './config';
 import type { Gym, GymChain, GymEquipment, GymFreeWeightsInput, GymWithQuantity } from '@/types/gym';
 import type { Equipment, EquipmentVariant } from '@/types/equipment';
-import type { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
+import type { PracticalPayload, WeekPayload } from '@/lib/gym-details-form';
+import type { PendingGym, PendingEquipment, PendingSuggestion, PendingRemoval, PendingPracticalInfo, PendingGymHours, PendingPhoto, PendingVariant, PendingWeightStack, PendingGymInstagram, PendingFreeWeights, PendingExerciseChange, AdminUser } from '@/types/admin';
 import type { LeaderboardEntry } from '@/types/leaderboard';
 import { BestInClassCategory, BestInClassEntry } from '@/types/bestInClass';
 
@@ -78,6 +79,28 @@ export const updateGymInstagram = (
 		headers: { 'Content-Type': 'application/json', ...authHeaders() },
 		body: JSON.stringify(
 			{ instagram })
+	});
+
+// Suggests day pass details; staged for admin review. Only fields the contributor knows are sent.
+export const suggestGymPracticalInfo = (
+	id: number,
+	body: PracticalPayload
+): Promise<{ id: number; practical_info_status: string }> =>
+	apiFetch(`/gyms/${id}/practical-info`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json', ...authHeaders() },
+		body: JSON.stringify(body)
+	});
+
+// Suggests a seven day opening hours schedule; staged for admin review.
+export const suggestGymOpeningHours = (
+	id: number,
+	body: WeekPayload
+): Promise<{ id: number; hours_status: string }> =>
+	apiFetch(`/gyms/${id}/opening-hours`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json', ...authHeaders() },
+		body: JSON.stringify(body)
 	});
 
 export const submitGymFreeWeights = (
@@ -336,6 +359,8 @@ export const fetchAdminPending = (): Promise<{
 	equipment: PendingEquipment[];
 	suggestions: PendingSuggestion[];
 	removals: PendingRemoval[];
+	practicalInfo: PendingPracticalInfo[];
+	gymHours: PendingGymHours[];
 	photos: PendingPhoto[];
 	variants: PendingVariant[];
 	weightStacks: PendingWeightStack[];
@@ -360,6 +385,8 @@ export const adminAction = (
 		| 'equipment'
 		| 'suggestion'
 		| 'removal'
+		| 'practical-info'
+		| 'gym-hours'
 		| 'variant'
 		| 'weight-stack'
 		| 'gym-instagram'
