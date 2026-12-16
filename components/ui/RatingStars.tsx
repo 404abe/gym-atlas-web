@@ -33,9 +33,19 @@ export default function RatingStars({
 	const handleMouseEnter = (starValue: number) => setHoverRating(starValue);
 	const handleMouseLeave = () => setHoverRating(0);
 
+	const avg = Number(avgRating) || 0;
+	const label =
+		hoverRating > 0
+			? hoverRating.toFixed(1)
+			: hasUserRating
+				? currentRating.toFixed(1)
+				: avg > 0
+					? `${avg.toFixed(1)} avg`
+					: '';
+
 	return (
 		<div className="flex items-center gap-1.5">
-			<div className="flex">
+			<div className="flex" onMouseLeave={handleMouseLeave}>
 				{[...Array(5)].map((_, i) => {
 					const starNumber = i + 1;
 					const isFilled = starNumber <= displayRating;
@@ -45,9 +55,9 @@ export default function RatingStars({
 					return (
 						<button
 							key={i}
+							type="button"
 							onClick={() => handleStarClick(starNumber)}
 							onMouseEnter={() => handleMouseEnter(starNumber)}
-							onMouseLeave={handleMouseLeave}
 							className="cursor-pointer transition-transform hover:scale-110 focus:outline-none"
 							aria-label={`Rate ${starNumber} stars`}
 						>
@@ -66,11 +76,10 @@ export default function RatingStars({
 					);
 				})}
 			</div>
-			{displayRating > 0 && (
-				<span className="text-sub text-xs">
-					{hasUserRating ? currentRating.toFixed(1) : `${Number(avgRating).toFixed(1)} avg`}
-				</span>
-			)}
+			{/* Fixed-width slot so the row never changes size on hover (avoids the stars shifting under the cursor in centred layouts) */}
+			<span className="text-sub min-w-[7ch] whitespace-nowrap text-left text-xs tabular-nums" aria-hidden={!label}>
+				{label}
+			</span>
 		</div>
 	);
 }
