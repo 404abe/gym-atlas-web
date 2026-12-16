@@ -4,49 +4,24 @@ import { Dumbbell } from 'lucide-react';
 import Image from 'next/image';
 import { Gym } from '@/types/gym';
 
-function getDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-	const R = 6371;
-	const dLat = ((lat2 - lat1) * Math.PI) / 180;
-	const dLng = ((lng2 - lng1) * Math.PI) / 180;
-	const a =
-		Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-		Math.cos((lat1 * Math.PI) / 180) *
-			Math.cos((lat2 * Math.PI) / 180) *
-			Math.sin(dLng / 2) *
-			Math.sin(dLng / 2);
-	return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 /**
  * Horizontally-scrolling "stories" row of circular gym avatars.
- * Mobile-only — render inside a `md:hidden` region. Sorts by distance when a
- * user location is available and scrolls the selected gym into view.
+ * Mobile-only — render inside a `md:hidden` region. Shows gyms in the order
+ * given (the page sorts them nearest first when Near me is on) and scrolls the
+ * selected gym into view.
  */
 export default function GymStoriesRow({
 	gyms,
 	selectedGym,
 	onSelectGym,
-	userLocation,
 	className = ''
 }: {
 	gyms: Gym[];
 	selectedGym: Gym | null;
 	onSelectGym: (gym: Gym) => void;
-	userLocation: { lat: number; lng: number } | null;
 	className?: string;
 }) {
 	const railRef = useRef<HTMLDivElement>(null);
-
-	const sortedGyms = userLocation
-		? [...gyms].sort((a, b) => {
-				if (!a.lat || !a.lng) return 1;
-				if (!b.lat || !b.lng) return -1;
-				return (
-					getDistanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) -
-					getDistanceKm(userLocation.lat, userLocation.lng, b.lat, b.lng)
-				);
-			})
-		: gyms;
 
 	useEffect(() => {
 		if (!selectedGym || !railRef.current) return;
@@ -54,7 +29,7 @@ export default function GymStoriesRow({
 		btn?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 	}, [selectedGym]);
 
-	if (sortedGyms.length === 0) return null;
+	if (gyms.length === 0) return null;
 
 	return (
 		<div
@@ -62,7 +37,7 @@ export default function GymStoriesRow({
 			className={`flex gap-2.5 overflow-x-auto px-3 pb-3 pt-1 ${className}`}
 			style={{ scrollbarWidth: 'none' }}
 		>
-			{sortedGyms.map((gym) => (
+			{gyms.map((gym) => (
 				<button
 					key={gym.id}
 					data-gym-id={gym.id}

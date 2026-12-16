@@ -3,6 +3,11 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
+import CompareToggle from '@/components/compare/CompareToggle';
+import CompareTray from '@/components/compare/CompareTray';
+import PracticalInfoForm from '@/components/gym/PracticalInfoForm';
+import OpeningHoursForm from '@/components/gym/OpeningHoursForm';
+import { dayPassLabel, verifiedAgo } from '@/lib/practical-info';
 import { MapPin, Star, Dumbbell, Minus, LayoutGrid, List, Plus, Navigation, Check, X, Loader2, Clock } from 'lucide-react';
 import {
 	fetchGymById,
@@ -61,6 +66,9 @@ export default function GymProfileClient() {
 	const [instaValue, setInstaValue] = useState('');
 	const [instaSubmitting, setInstaSubmitting] = useState(false);
 	const [instaSubmitted, setInstaSubmitted] = useState(false);
+	const [detailsPanel, setDetailsPanel] = useState<'practical' | 'hours' | null>(null);
+	const [practicalSubmitted, setPracticalSubmitted] = useState(false);
+	const [hoursSubmitted, setHoursSubmitted] = useState(false);
 	const [freeWeightsOpen, setFreeWeightsOpen] = useState(false);
 	const [freeWeightsForm, setFreeWeightsForm] = useState<GymFreeWeightsInput>(FREE_WEIGHT_DEFAULTS);
 	const [freeWeightsSubmitting, setFreeWeightsSubmitting] = useState(false);
@@ -207,6 +215,11 @@ export default function GymProfileClient() {
 		} finally {
 			setFreeWeightsSubmitting(false);
 		}
+	};
+
+	const openDetailsPanel = (panel: 'practical' | 'hours') => {
+		if (!requireAuth(panel === 'practical' ? 'suggest day pass details' : 'suggest opening hours')) return;
+		setDetailsPanel(panel);
 	};
 
 	const openInstagramEditor = () => {
@@ -399,6 +412,55 @@ export default function GymProfileClient() {
 						<span>{openStatus.label}</span>
 					</div>
 				)}
+				<div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-white/85">
+					<span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur-sm">
+						Day pass: {dayPassLabel(gym)}
+					</span>
+					{gym.is_24_7 === true && (
+						<span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur-sm">24/7</span>
+					)}
+					{verifiedAgo(gym.practical_info_verified_at) && (
+						<span className="text-white/60">{verifiedAgo(gym.practical_info_verified_at)}</span>
+					)}
+					{gym.day_pass_url && /^https?:\/\//i.test(gym.day_pass_url) && (
+						<a
+							href={gym.day_pass_url}
+							target="_blank"
+							rel="noopener noreferrer nofollow"
+							className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur-sm transition hover:bg-white/25"
+						>
+							Day pass link
+						</a>
+					)}
+					<CompareToggle gym={gym} className="border-white/25 bg-white/10 px-3 py-1 text-white/85 backdrop-blur-sm" />
+				</div>
+				<div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+					{gym.practical_info_pending || practicalSubmitted ? (
+						<span className="text-white/60">Day pass details pending review</span>
+					) : (
+						<button
+							onClick={() => openDetailsPanel('practical')}
+							className="rounded-full border border-dashed border-white/40 bg-white/5 px-3 py-1 text-white/80 backdrop-blur-sm transition hover:bg-white/15 hover:text-white"
+						>
+							{gym.day_pass_available == null ||
+							gym.day_pass_price_pence == null ||
+							gym.is_24_7 == null ||
+							!gym.day_pass_url
+								? 'Add day pass details'
+								: 'Suggest a correction'}
+						</button>
+					)}
+					{gym.hours_pending || hoursSubmitted ? (
+						<span className="text-white/60">Opening hours pending review</span>
+					) : (
+						<button
+							onClick={() => openDetailsPanel('hours')}
+							className="rounded-full border border-dashed border-white/40 bg-white/5 px-3 py-1 text-white/80 backdrop-blur-sm transition hover:bg-white/15 hover:text-white"
+						>
+							{gym.opening_hours ? 'Suggest opening hours' : 'Add opening hours'}
+						</button>
+					)}
+				</div>
 			</div>
 		</div>
 	);
@@ -583,10 +645,33 @@ export default function GymProfileClient() {
 
 	return (
 		<>
+			<CompareTray />
 			<div id="pageGymProfile" className="content-grid py-8">
 				<div className="full-width-padding mx-auto w-full max-w-4xl">
 					<div className="flex flex-col gap-3">
 						<Hero />
+
+						{detailsPanel === 'practical' && (
+							<PracticalInfoForm
+								gymId={Number(id)}
+								onSubmitted={() => {
+									setPracticalSubmitted(true);
+									setDetailsPanel(null);
+								}}
+								onClose={() => setDetailsPanel(null)}
+							/>
+						)}
+						{detailsPanel === 'hours' && (
+							<OpeningHoursForm
+								gymId={Number(id)}
+								current={gym.opening_hours}
+								onSubmitted={() => {
+									setHoursSubmitted(true);
+									setDetailsPanel(null);
+								}}
+								onClose={() => setDetailsPanel(null)}
+							/>
+						)}
 
 						{/* ── Stats ── */}
 						<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

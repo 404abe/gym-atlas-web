@@ -29,7 +29,7 @@ export interface Gym {
 	chain_id?: number | null;
 	chain?: GymChain | null;
 	opening_hours?: {
-		openNow: boolean;
+		openNow?: boolean;
 		periods: {
 			open: { day: number; hour: number; minute: number };
 			close?: { day: number; hour: number; minute: number };
@@ -38,6 +38,17 @@ export interface Gym {
 		weekdayDescriptions?: string[];
 	};
 	hours_updated_at?: string;
+	/** null or missing means unknown, never "no" or free. */
+	day_pass_available?: boolean | null;
+	day_pass_price_pence?: number | null;
+	is_24_7?: boolean | null;
+	practical_info_verified_at?: string | null;
+	/** Link to the gym's day pass or join page. Only set after an admin approves it. */
+	day_pass_url?: string | null;
+	/** 'community' once an admin approved hours a contributor suggested; otherwise from Google. */
+	hours_source?: 'google' | 'community' | null;
+	practical_info_pending?: boolean | null;
+	hours_pending?: boolean | null;
 	equipment_images?: string[];
 	free_weights?: GymFreeWeights | null;
 }
